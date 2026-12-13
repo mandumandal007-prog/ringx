@@ -1,0 +1,1 @@
+-keep class com.instinct.ringx.data.** { *; }
