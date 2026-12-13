@@ -188,5 +188,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          { tail -c 4000 /tmp/gradle.log 2>/dev/null || echo "no gradle log"; } > /tmp/fail.txt
+          {
+            echo "compiler errors:"
+            grep -E "^e: " /tmp/gradle.log 2>/dev/null | head -40 || true
+            echo ""
+            echo "last lines:"
+            tail -c 2000 /tmp/gradle.log 2>/dev/null || echo "no gradle log"
+          } > /tmp/fail.txt
           gh issue create --repo "$GITHUB_REPOSITORY" --title "CI FAILED ${{ github.run_id }}" --body-file /tmp/fail.txt || true
