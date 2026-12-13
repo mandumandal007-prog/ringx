@@ -38,6 +38,7 @@ import com.instinct.ringx.overlay.OverlayService
 import com.instinct.ringx.ui.AnimationStudioScreen
 import com.instinct.ringx.ui.ButtonStudioScreen
 import com.instinct.ringx.ui.DrawingStudioScreen
+import com.instinct.ringx.ui.ExportImportScreen
 import com.instinct.ringx.ui.HomeScreen
 import com.instinct.ringx.ui.PresetsScreen
 import com.instinct.ringx.ui.RingDesignerScreen
@@ -46,7 +47,7 @@ import com.instinct.ringx.ui.theme.RingxTheme
 import java.util.UUID
 import kotlinx.coroutines.launch
 
-private enum class Screen { HOME, BUTTON, RING, PRESETS, SETTINGS, DRAW, ANIM }
+private enum class Screen { HOME, BUTTON, RING, PRESETS, SETTINGS, DRAW, ANIM, EXPORT }
 
 class MainActivity : ComponentActivity() {
 
@@ -141,6 +142,7 @@ private fun RingxRoot(version: String, requestNotifications: () -> Unit) {
                 onOpenSettings = { screen = Screen.SETTINGS },
                 onOpenDrawing = { screen = Screen.DRAW },
                 onOpenAnimation = { screen = Screen.ANIM },
+                onOpenExport = { screen = Screen.EXPORT },
                 onToggleOverlay = {
                     if (overlayRunning) {
                         OverlayController.stop(context)
@@ -206,6 +208,21 @@ private fun RingxRoot(version: String, requestNotifications: () -> Unit) {
                 settings = settings,
                 onChange = { updated -> scope.launch { store.saveRing(updated) } },
                 onSettingsChange = { updated -> scope.launch { store.saveSettings(updated) } },
+                onBack = { screen = Screen.HOME }
+            )
+            Screen.EXPORT -> ExportImportScreen(
+                button = button,
+                ring = ring,
+                settings = settings,
+                presets = presets,
+                onImportTheme = { theme ->
+                    scope.launch {
+                        store.saveButton(theme.button)
+                        store.saveRing(theme.ring)
+                        if (theme.presets.isNotEmpty()) store.savePresets(theme.presets)
+                    }
+                },
+                onRestorePresets = { list -> scope.launch { store.savePresets(list) } },
                 onBack = { screen = Screen.HOME }
             )
         }

@@ -61,6 +61,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenDrawing: () -> Unit,
     onOpenAnimation: () -> Unit,
+    onOpenExport: () -> Unit,
     onToggleOverlay: () -> Unit,
     onRequestPermission: () -> Unit
 ) {
@@ -214,13 +215,12 @@ fun HomeScreen(
             onClick = onOpenAnimation
         )
 
-        SectionLabel("Coming next")
+        SectionLabel("Stage 3")
         FeatureCard(
             icon = Icons.Rounded.FileDownload,
             title = "Import / Export",
-            subtitle = "Stage 3 - not built yet",
-            enabled = false,
-            onClick = {}
+            subtitle = "JSON, ZIP theme, PNG, backup",
+            onClick = onOpenExport
         )
 
         Spacer(Modifier.height(18.dp))

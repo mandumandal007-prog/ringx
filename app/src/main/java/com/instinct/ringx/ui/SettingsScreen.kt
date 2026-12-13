@@ -125,7 +125,7 @@ fun SettingsScreen(
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                "Not built yet: Drawing Studio and Animation Studio (Stage 2), Import / Export and backup (Stage 3).",
+                "All three stages are in: button studio, ring designer, presets, drawing studio, animation studio, import / export and backup. Not built yet: multi-layer freehand drawing and per-preset thumbnails.",
                 color = Color(0xFF5D6780),
                 fontSize = 11.sp
             )

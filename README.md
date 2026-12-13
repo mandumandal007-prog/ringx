@@ -22,12 +22,20 @@ aiming, firing, recoil, touch injection, auto-click or game automation of any ki
 - **Overlay gestures** - tap opens RINGX, double tap locks / unlocks the button position,
   long press shows or hides the rings.
 
+- **Drawing Studio** - draw a button icon with your finger, brush colours and sizes, eraser, undo,
+  clear, then use the drawing as the floating button icon.
+- **Animation Studio** - motion presets per ring (still, slow spin, fast spin, pulse, spin + pulse),
+  direction, spin speed, pulse, opacity and a global animation speed.
+- **Import / Export** - export the design as JSON, as a ZIP theme package or as a PNG picture,
+  back up all presets, import a theme or a backup. Imports go through the Storage Access Framework
+  and every package is validated first: unsafe paths, executables and oversized files are refused.
+
 ## What is not built yet
 
-- Stage 2: Drawing Studio, Animation Studio, deeper ring layer editing.
-- Stage 3: Import / Export (PNG, JPG, WEBP, SVG, JSON, ZIP theme packages) and backup / restore.
+- Freehand drawing with multiple layers and per-preset thumbnails.
+- SVG / WEBP export.
 
-The Home screen marks those cards as "coming next" instead of pretending they work.
+The Home screen marks anything unfinished as "coming next" instead of pretending it works.
 
 ## Tech
 
