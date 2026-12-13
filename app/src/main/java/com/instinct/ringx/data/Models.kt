@@ -29,6 +29,9 @@ val ICON_NAMES = listOf("ring", "dot", "star", "bolt", "heart", "play", "mic", "
 enum class ButtonShape { CIRCLE, SQUARE, ROUNDED, CUSTOM }
 
 @Serializable
+enum class LockAnchor { TOP_START, TOP_END, MIDDLE_START, MIDDLE_END, BOTTOM_START, BOTTOM_END }
+
+@Serializable
 enum class TapAction { NOTHING, OPEN_APP, TOGGLE_LOCK }
 
 @Serializable
@@ -51,6 +54,7 @@ data class ButtonConfig(
     val bgColor: Int = 0xFF121827.toInt(),
     val snapToEdge: Boolean = true,
     val locked: Boolean = false,
+    val hidden: Boolean = false,
     val customIconPath: String? = null
 )
 
@@ -94,7 +98,7 @@ data class Preset(
 data class SettingsData(
     val haptics: Boolean = true,
     val showNotification: Boolean = true,
-    val snapToEdge: Boolean = true,
+    val snapToEdge: Boolean = false,
     val animationsEnabled: Boolean = true,
     val ringOnButton: Boolean = true,
     val doubleTapOpensApp: Boolean = true,
@@ -105,7 +109,8 @@ data class SettingsData(
     val tapAction: TapAction = TapAction.NOTHING,
     val showLockButton: Boolean = true,
     val dragSpeed: Float = 2f,
-    val preciseDrag: Boolean = false
+    val preciseDrag: Boolean = false,
+    val lockAnchor: LockAnchor = LockAnchor.TOP_END
 )
 
 @Serializable

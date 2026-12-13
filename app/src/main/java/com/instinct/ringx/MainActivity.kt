@@ -185,6 +185,8 @@ private fun RingxRoot(version: String, requestNotifications: () -> Unit) {
             )
             Screen.SETTINGS -> SettingsScreen(
                 settings = settings,
+                button = button,
+                onButtonChange = { updated -> scope.launch { store.saveButton(updated) } },
                 version = version,
                 overlayAllowed = overlayAllowed,
                 overlayRunning = overlayRunning,

@@ -94,7 +94,8 @@ class OverlayButtonView(context: Context) : View(context) {
             settings = settings,
             timeMs = time,
             density = density,
-            customIcon = customIcon
+            customIcon = customIcon,
+            drawButtonBody = !button.hidden
         )
         val animated = settings.animationsEnabled && settings.ringOnButton &&
             ring.layers.any { it.enabled && (it.rotationSpeed != 0f || it.pulse) }
@@ -103,6 +104,7 @@ class OverlayButtonView(context: Context) : View(context) {
 
     /** Only the button's own area takes touches. Everything else in this window falls through. */
     private fun hitsButton(x: Float, y: Float): Boolean {
+        if (button.hidden) return false
         val reach = buttonSizePx() / 2f + 6f * density
         return hypot(x - width / 2f, y - height / 2f) <= reach
     }

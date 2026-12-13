@@ -21,12 +21,14 @@ import com.instinct.ringx.MainActivity
 import com.instinct.ringx.R
 import com.instinct.ringx.data.ButtonConfig
 import com.instinct.ringx.data.ButtonShape
+import com.instinct.ringx.data.LockAnchor
 import com.instinct.ringx.data.OverlayPos
 import com.instinct.ringx.data.Palette
 import com.instinct.ringx.data.RingConfig
 import com.instinct.ringx.data.RingxStore
 import com.instinct.ringx.data.SettingsData
 import com.instinct.ringx.data.TapAction
+import com.instinct.ringx.render.RingxRenderer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -85,6 +87,7 @@ class OverlayService : Service() {
                 mainView?.applySettings(config)
                 lockView?.applySettings(config)
                 syncLockButton()
+                applyLockAnchor()
             }
         }
         scope.launch { attachMainButton(store.position.first()) }
@@ -107,14 +110,7 @@ class OverlayService : Service() {
                     runCatching { windowManager.updateViewLayout(mainViewRef, main) }
                     scope.launch { store.savePosition(OverlayPos(main.x, main.y)) }
                 }
-                val lock = lockParams
-                val lockViewRef = lockView
-                if (lock != null && lockViewRef != null) {
-                    lock.x = 0
-                    lock.y = (screenHeight * 0.62f).toInt()
-                    runCatching { windowManager.updateViewLayout(lockViewRef, lock) }
-                    scope.launch { store.saveLockPosition(OverlayPos(lock.x, lock.y)) }
-                }
+                applyLockAnchor()
             }
         }
         return START_STICKY
@@ -179,14 +175,59 @@ class OverlayService : Service() {
         view.applyButton(lockButtonConfig(button))
         view.applyRing(RingConfig(layers = emptyList()))
         view.applySettings(settings)
-        val params = overlayParams(
-            if (saved.x >= 0) saved.x else 0,
-            if (saved.y >= 0) saved.y else (screenHeight * 0.62f).toInt()
-        )
+        val size = lockSizePx()
+        val margin = (14 * resources.displayMetrics.density).toInt()
+        val startX = when (settings.lockAnchor) {
+            LockAnchor.TOP_START, LockAnchor.MIDDLE_START, LockAnchor.BOTTOM_START -> margin
+            else -> (screenWidth - size - margin).coerceAtLeast(margin)
+        }
+        val startY = when (settings.lockAnchor) {
+            LockAnchor.TOP_START, LockAnchor.TOP_END -> margin + statusBarHeightPx()
+            LockAnchor.MIDDLE_START, LockAnchor.MIDDLE_END -> ((screenHeight - size) / 2).coerceAtLeast(margin)
+            else -> (screenHeight - size - margin).coerceAtLeast(margin)
+        }
+        val params = overlayParams(startX, startY)
         val added = runCatching { windowManager.addView(view, params) }
         if (added.isSuccess) {
             lockView = view
             lockParams = params
+        }
+    }
+
+    private fun statusBarHeightPx(): Int {
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) resources.getDimensionPixelSize(id) else (24 * resources.displayMetrics.density).toInt()
+    }
+
+    private fun lockSizePx(): Int = RingxRenderer.contentSizePx(
+        lockButtonConfig(button),
+        RingConfig(layers = emptyList()),
+        resources.displayMetrics.density,
+        false
+    ).toInt()
+
+    /** The lock button keeps a fixed place chosen in RINGX settings; it never drags. */
+    private fun applyLockAnchor() {
+        val view = lockView ?: return
+        val params = lockParams ?: return
+        val size = lockSizePx()
+        val margin = (14 * resources.displayMetrics.density).toInt()
+        params.x = when (settings.lockAnchor) {
+            LockAnchor.TOP_START, LockAnchor.MIDDLE_START, LockAnchor.BOTTOM_START -> margin
+            else -> (screenWidth - size - margin).coerceAtLeast(margin)
+        }
+        params.y = when (settings.lockAnchor) {
+            LockAnchor.TOP_START, LockAnchor.TOP_END -> margin + statusBarHeightPx()
+            LockAnchor.MIDDLE_START, LockAnchor.MIDDLE_END -> ((screenHeight - size) / 2).coerceAtLeast(margin)
+            else -> (screenHeight - size - margin).coerceAtLeast(margin)
+        }
+        runCatching { windowManager.updateViewLayout(view, params) }
+    }
+
+    private fun toggleHidden() {
+        scope.launch {
+            val current = store.buttonNow()
+            store.saveButton(current.copy(hidden = !current.hidden))
         }
     }
 
@@ -195,11 +236,11 @@ class OverlayService : Service() {
         shape = ButtonShape.CIRCLE,
         opacity = 0.96f,
         borderWidthDp = 2,
-        borderColor = if (base.locked) Palette.AMBER else Palette.GREEN,
+        borderColor = if (base.hidden) Palette.AMBER else Palette.GREEN,
         glowDp = 8,
         shadowDp = 4,
-        icon = if (base.locked) "lock" else "unlock",
-        iconColor = if (base.locked) Palette.AMBER else Palette.GREEN,
+        icon = if (base.hidden) "lock" else "unlock",
+        iconColor = if (base.hidden) Palette.AMBER else Palette.GREEN,
         bgColor = 0xFF101A2C.toInt(),
         snapToEdge = false,
         locked = false
@@ -250,32 +291,13 @@ class OverlayService : Service() {
     }
 
     private val lockTouchListener = object : OverlayTouchListener {
-        override fun onTap() = toggleLock()
-        override fun onDoubleTap() = toggleLock()
+        override fun onTap() = toggleHidden()
+        override fun onDoubleTap() = toggleHidden()
         override fun onLongPress() = Unit
 
-        override fun onDragStart(rawX: Float, rawY: Float) {
-            val params = lockParams ?: return
-            lockStartX = params.x
-            lockStartY = params.y
-            lockDownRawX = rawX
-            lockDownRawY = rawY
-        }
-
-        override fun onDrag(rawX: Float, rawY: Float) {
-            val params = lockParams ?: return
-            val view = lockView ?: return
-            val multiplier = dragMultiplier()
-            params.x = lockStartX + ((rawX - lockDownRawX) * multiplier).toInt()
-            params.y = lockStartY + ((rawY - lockDownRawY) * multiplier).toInt()
-            runCatching { windowManager.updateViewLayout(view, params) }
-        }
-
-        override fun onDragEnd() {
-            finishDrag(lockView, lockParams, lockButtonConfig(button).sizeDp, false) { pos ->
-                store.saveLockPosition(pos)
-            }
-        }
+        override fun onDragStart(rawX: Float, rawY: Float) = Unit
+        override fun onDrag(rawX: Float, rawY: Float) = Unit
+        override fun onDragEnd() = Unit
     }
 
     private fun finishDrag(
@@ -287,18 +309,22 @@ class OverlayService : Service() {
     ) {
         if (view == null || params == null) return
         val density = resources.displayMetrics.density
-        val buttonPx = buttonSizeDp * density
-        val pad = ((view.width - buttonPx) / 2f).toInt().coerceAtLeast(0)
+        val buttonPx: Float = buttonSizeDp * density
+        val pad: Int = ((view.width - buttonPx) / 2f).toInt().coerceAtLeast(0)
         if (allowSnap && settings.snapToEdge) {
             val centerX = params.x + view.width / 2
-            params.x = if (centerX < screenWidth / 2) -pad else (screenWidth - buttonPx - pad)
+            params.x = if (centerX < screenWidth / 2) {
+                -pad
+            } else {
+                (screenWidth - buttonPx).toInt() - pad
+            }
         }
         val minX = -pad
-        val maxX = (screenWidth - buttonPx - pad).coerceAtLeast(minX)
+        val maxX = (screenWidth - buttonPx).toInt() - pad
         val minY = -pad
-        val maxY = (screenHeight - buttonPx - pad).coerceAtLeast(minY)
-        params.x = params.x.coerceIn(minX, maxX)
-        params.y = params.y.coerceIn(minY, maxY)
+        val maxY = (screenHeight - buttonPx).toInt() - pad
+        params.x = params.x.coerceIn(minX, maxX.coerceAtLeast(minX))
+        params.y = params.y.coerceIn(minY, maxY.coerceAtLeast(minY))
         runCatching { windowManager.updateViewLayout(view, params) }
         val finalX = params.x
         val finalY = params.y

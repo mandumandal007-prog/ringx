@@ -51,7 +51,8 @@ object RingxRenderer {
         settings: SettingsData,
         timeMs: Long,
         density: Float,
-        customIcon: Bitmap? = null
+        customIcon: Bitmap? = null,
+        drawButtonBody: Boolean = true
     ) {
         val seconds = timeMs / 1000f
         val radius = buttonSizePx / 2f
@@ -60,7 +61,9 @@ object RingxRenderer {
                 if (layer.enabled) drawRingLayer(canvas, cx, cy, radius, layer, ring.speedScale * settings.ringSpeedScale, seconds, density, settings.animationsEnabled)
             }
         }
-        drawButton(canvas, cx, cy, buttonSizePx, button, density, customIcon)
+        if (drawButtonBody) {
+            drawButton(canvas, cx, cy, buttonSizePx, button, density, customIcon)
+        }
     }
 
     private fun drawRingLayer(

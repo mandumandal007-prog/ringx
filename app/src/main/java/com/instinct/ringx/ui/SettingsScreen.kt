@@ -14,12 +14,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.instinct.ringx.data.Palette
+import com.instinct.ringx.data.ButtonConfig
+import com.instinct.ringx.data.LockAnchor
 import com.instinct.ringx.data.SettingsData
 import com.instinct.ringx.data.TapAction
 
 @Composable
 fun SettingsScreen(
     settings: SettingsData,
+    button: ButtonConfig,
+    onButtonChange: (ButtonConfig) -> Unit,
     version: String,
     overlayAllowed: Boolean,
     overlayRunning: Boolean,
@@ -65,10 +69,27 @@ fun SettingsScreen(
                 onChange = { onChange(settings.copy(haptics = it)) }
             )
             SwitchRow(
+                label = "Show the main button",
+                subtitle = "Off hides the button itself; the rings stay and the screen underneath works",
+                checked = !button.hidden,
+                onChange = { onButtonChange(button.copy(hidden = !it)) }
+            )
+            SwitchRow(
                 label = "Show the lock button",
                 subtitle = "Second small button that locks or unlocks the main one",
                 checked = settings.showLockButton,
                 onChange = { onChange(settings.copy(showLockButton = it)) }
+            )
+            SectionLabel("Lock button position")
+            ChipRow(
+                options = listOf("Top left", "Top right", "Middle left"),
+                selectedIndex = if (settings.lockAnchor.ordinal < 3) settings.lockAnchor.ordinal else -1,
+                onSelect = { index -> onChange(settings.copy(lockAnchor = LockAnchor.entries[index])) }
+            )
+            ChipRow(
+                options = listOf("Middle right", "Bottom left", "Bottom right"),
+                selectedIndex = if (settings.lockAnchor.ordinal >= 3) settings.lockAnchor.ordinal - 3 else -1,
+                onSelect = { index -> onChange(settings.copy(lockAnchor = LockAnchor.entries[index + 3])) }
             )
             SliderRow(
                 label = "Drag speed",
