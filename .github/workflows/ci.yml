@@ -109,8 +109,29 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Decode signing key
-        run: base64 --decode signing/ringx-release.jks.b64 > "$RUNNER_TEMP/ringx-release.jks"
+      - name: Restore or create signing key
+        env:
+          SIGNING_STORE_PASSWORD: Rngx2026#Rel
+          SIGNING_KEY_PASSWORD: Rngx2026#Rel
+        run: |
+          set -euo pipefail
+          if [ -s signing/ringx-release.jks.b64 ]; then
+            base64 --decode signing/ringx-release.jks.b64 > "$RUNNER_TEMP/ringx-release.jks"
+            echo "using the committed signing key"
+          else
+            keytool -genkeypair -keystore "$RUNNER_TEMP/ringx-release.jks" -alias ringx \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$SIGNING_STORE_PASSWORD" -keypass "$SIGNING_KEY_PASSWORD" \
+              -dname "CN=RINGX, O=RINGX, C=IN"
+            mkdir -p signing
+            base64 -w0 "$RUNNER_TEMP/ringx-release.jks" > signing/ringx-release.jks.b64
+            git config user.name "mandumandal007-prog"
+            git config user.email "mandumandal007-prog@users.noreply.github.com"
+            git add signing/ringx-release.jks.b64
+            git commit -m "add the persistent signing key"
+            git push origin HEAD:main || (git pull --rebase origin main && git push origin HEAD:main)
+            echo "created a new signing key and committed it"
+          fi
 
       - name: Build signed release APK
         env:
