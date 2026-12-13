@@ -99,6 +99,7 @@ private fun RingxRoot(version: String, requestNotifications: () -> Unit) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 overlayAllowed = OverlayController.canDraw(context)
+                OverlayService.refresh(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

@@ -103,7 +103,9 @@ data class SettingsData(
     val overlayOpacityLimit: Float = 1f,
     val ringSpeedScale: Float = 1f,
     val tapAction: TapAction = TapAction.NOTHING,
-    val showLockButton: Boolean = true
+    val showLockButton: Boolean = true,
+    val dragSpeed: Float = 2f,
+    val preciseDrag: Boolean = false
 )
 
 @Serializable

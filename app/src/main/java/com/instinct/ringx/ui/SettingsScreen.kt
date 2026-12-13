@@ -70,6 +70,19 @@ fun SettingsScreen(
                 checked = settings.showLockButton,
                 onChange = { onChange(settings.copy(showLockButton = it)) }
             )
+            SliderRow(
+                label = "Drag speed",
+                value = settings.dragSpeed,
+                range = 1f..4f,
+                valueLabel = String.format("%.1fx", settings.dragSpeed),
+                onChange = { onChange(settings.copy(dragSpeed = it)) }
+            )
+            SwitchRow(
+                label = "Precise drag (1x)",
+                subtitle = "Pins the drag to 1x so a small slide moves the button the same distance",
+                checked = settings.preciseDrag,
+                onChange = { onChange(settings.copy(preciseDrag = it)) }
+            )
             SectionLabel("Tap on the main button")
             ChipRow(
                 options = listOf("Kuch nahi", "RINGX kholo", "Lock / Unlock"),

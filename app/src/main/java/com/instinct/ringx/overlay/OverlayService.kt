@@ -97,6 +97,7 @@ class OverlayService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
+            ACTION_REFRESH -> refreshOverlays()
             ACTION_RESET_POSITION -> {
                 val main = mainParams
                 val mainViewRef = mainView
@@ -235,8 +236,9 @@ class OverlayService : Service() {
         override fun onDrag(rawX: Float, rawY: Float) {
             val params = mainParams ?: return
             val view = mainView ?: return
-            params.x = mainStartX + (rawX - mainDownRawX).toInt()
-            params.y = mainStartY + (rawY - mainDownRawY).toInt()
+            val multiplier = dragMultiplier()
+            params.x = mainStartX + ((rawX - mainDownRawX) * multiplier).toInt()
+            params.y = mainStartY + ((rawY - mainDownRawY) * multiplier).toInt()
             runCatching { windowManager.updateViewLayout(view, params) }
         }
 
@@ -263,8 +265,9 @@ class OverlayService : Service() {
         override fun onDrag(rawX: Float, rawY: Float) {
             val params = lockParams ?: return
             val view = lockView ?: return
-            params.x = lockStartX + (rawX - lockDownRawX).toInt()
-            params.y = lockStartY + (rawY - lockDownRawY).toInt()
+            val multiplier = dragMultiplier()
+            params.x = lockStartX + ((rawX - lockDownRawX) * multiplier).toInt()
+            params.y = lockStartY + ((rawY - lockDownRawY) * multiplier).toInt()
             runCatching { windowManager.updateViewLayout(view, params) }
         }
 
@@ -300,6 +303,24 @@ class OverlayService : Service() {
         val finalX = params.x
         val finalY = params.y
         scope.launch { save(OverlayPos(finalX, finalY)) }
+    }
+
+    /**
+     * How far the button travels for the same finger movement. 1x is one to one,
+     * 4x moves four times as far. Precise mode pins it to 1x for pixel level placement.
+     */
+    private fun dragMultiplier(): Float {
+        if (settings.preciseDrag) return 1f
+        return settings.dragSpeed.coerceIn(1f, 4f)
+    }
+
+    private fun refreshOverlays() {
+        if (mainView == null) {
+            scope.launch { attachMainButton(store.position.first()) }
+        }
+        if (settings.showLockButton && lockView == null) {
+            scope.launch { attachLockButton(store.lockPosition.first()) }
+        }
     }
 
     private fun toggleLock() {
@@ -379,6 +400,7 @@ class OverlayService : Service() {
         const val NOTIFICATION_ID = 42
         const val ACTION_STOP = "com.instinct.ringx.STOP_OVERLAY"
         const val ACTION_RESET_POSITION = "com.instinct.ringx.RESET_POSITION"
+        const val ACTION_REFRESH = "com.instinct.ringx.REFRESH_OVERLAY"
 
         val running = MutableStateFlow(false)
 
@@ -388,6 +410,12 @@ class OverlayService : Service() {
 
         fun stop(context: Context) {
             context.stopService(Intent(context, OverlayService::class.java))
+        }
+
+        fun refresh(context: Context) {
+            if (!running.value) return
+            val intent = Intent(context, OverlayService::class.java).setAction(ACTION_REFRESH)
+            runCatching { ContextCompat.startForegroundService(context, intent) }
         }
 
         fun resetPosition(context: Context) {
