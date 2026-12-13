@@ -2,6 +2,7 @@ package com.instinct.ringx.overlay
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -14,35 +15,33 @@ import com.instinct.ringx.data.RingConfig
 import com.instinct.ringx.data.SettingsData
 import com.instinct.ringx.render.IconStore
 import com.instinct.ringx.render.RingxRenderer
-import kotlin.math.abs
 import kotlin.math.hypot
+
+interface OverlayTouchListener {
+    fun onTap()
+    fun onDoubleTap()
+    fun onLongPress()
+    fun onDragStart(rawX: Float, rawY: Float)
+    fun onDrag(rawX: Float, rawY: Float)
+    fun onDragEnd()
+}
 
 @SuppressLint("ViewConstructor")
 class OverlayButtonView(context: Context) : View(context) {
 
-    interface Listener {
-        fun onTap()
-        fun onDoubleTap()
-        fun onLongPress()
-        fun onDragBy(dx: Int, dy: Int)
-        fun onDragEnd()
-    }
-
-    var listener: Listener? = null
+    var listener: OverlayTouchListener? = null
 
     private val density = resources.displayMetrics.density
     private val handler = Handler(Looper.getMainLooper())
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     private var button = ButtonConfig()
-    private var customIcon: android.graphics.Bitmap? = null
-    private var ring = RingConfig()
+    private var ring = RingConfig(layers = emptyList())
     private var settings = SettingsData()
+    private var customIcon: android.graphics.Bitmap? = null
 
     private var downRawX = 0f
     private var downRawY = 0f
-    private var lastRawX = 0f
-    private var lastRawY = 0f
     private var moved = false
     private var longPressFired = false
     private var lastTapAt = 0L
@@ -76,12 +75,13 @@ class OverlayButtonView(context: Context) : View(context) {
     private fun buttonSizePx(): Float = button.sizeDp * density
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // The window is only as large as the button plus its decorative ring margin.
         val size = RingxRenderer.contentSizePx(button, ring, density, settings.ringOnButton)
-            .toInt().coerceAtLeast(48)
+            .toInt().coerceAtLeast(32)
         setMeasuredDimension(size, size)
     }
 
-    override fun onDraw(canvas: android.graphics.Canvas) {
+    override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val time = if (settings.animationsEnabled) SystemClock.uptimeMillis() - startedAt else 0L
         RingxRenderer.draw(
@@ -101,35 +101,35 @@ class OverlayButtonView(context: Context) : View(context) {
         if (animated) postInvalidateOnAnimation()
     }
 
+    /** Only the button's own area takes touches. Everything else in this window falls through. */
+    private fun hitsButton(x: Float, y: Float): Boolean {
+        val reach = buttonSizePx() / 2f + 6f * density
+        return hypot(x - width / 2f, y - height / 2f) <= reach
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                val dist = hypot(event.x - width / 2f, event.y - height / 2f)
-                val reach = buttonSizePx() / 2f + RingxRenderer.ringExtentPx(button, ring, density, settings.ringOnButton)
-                if (dist > reach) return false
+                if (!hitsButton(event.x, event.y)) return false
                 downRawX = event.rawX
                 downRawY = event.rawY
-                lastRawX = event.rawX
-                lastRawY = event.rawY
                 moved = false
                 longPressFired = false
+                listener?.onDragStart(event.rawX, event.rawY)
                 handler.postDelayed(longPressRunnable, 480L)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                if (!button.locked) {
-                    val dx = event.rawX - lastRawX
-                    val dy = event.rawY - lastRawY
-                    if (abs(event.rawX - downRawX) > touchSlop || abs(event.rawY - downRawY) > touchSlop) {
-                        moved = true
-                        handler.removeCallbacks(longPressRunnable)
-                    }
-                    if (moved && (abs(dx) > 0.5f || abs(dy) > 0.5f)) {
-                        lastRawX = event.rawX
-                        lastRawY = event.rawY
-                        listener?.onDragBy(dx.toInt(), dy.toInt())
-                    }
+                if (!moved &&
+                    (kotlin.math.abs(event.rawX - downRawX) > touchSlop ||
+                        kotlin.math.abs(event.rawY - downRawY) > touchSlop)
+                ) {
+                    moved = true
+                    handler.removeCallbacks(longPressRunnable)
+                }
+                if (moved && !button.locked) {
+                    listener?.onDrag(event.rawX, event.rawY)
                 }
                 return true
             }
@@ -156,6 +156,6 @@ class OverlayButtonView(context: Context) : View(context) {
                 return true
             }
         }
-        return super.onTouchEvent(event)
+        return false
     }
 }

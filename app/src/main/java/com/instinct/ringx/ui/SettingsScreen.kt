@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.instinct.ringx.data.Palette
 import com.instinct.ringx.data.SettingsData
+import com.instinct.ringx.data.TapAction
 
 @Composable
 fun SettingsScreen(
@@ -62,6 +63,18 @@ fun SettingsScreen(
                 subtitle = "Small vibration on tap and long press",
                 checked = settings.haptics,
                 onChange = { onChange(settings.copy(haptics = it)) }
+            )
+            SwitchRow(
+                label = "Show the lock button",
+                subtitle = "Second small button that locks or unlocks the main one",
+                checked = settings.showLockButton,
+                onChange = { onChange(settings.copy(showLockButton = it)) }
+            )
+            SectionLabel("Tap on the main button")
+            ChipRow(
+                options = listOf("Kuch nahi", "RINGX kholo", "Lock / Unlock"),
+                selectedIndex = settings.tapAction.ordinal,
+                onSelect = { index -> onChange(settings.copy(tapAction = TapAction.entries[index])) }
             )
             SwitchRow(
                 label = "Show the RINGX notification",

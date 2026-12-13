@@ -12,6 +12,7 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -19,9 +20,13 @@ import androidx.core.content.ContextCompat
 import com.instinct.ringx.MainActivity
 import com.instinct.ringx.R
 import com.instinct.ringx.data.ButtonConfig
+import com.instinct.ringx.data.ButtonShape
 import com.instinct.ringx.data.OverlayPos
+import com.instinct.ringx.data.Palette
+import com.instinct.ringx.data.RingConfig
 import com.instinct.ringx.data.RingxStore
 import com.instinct.ringx.data.SettingsData
+import com.instinct.ringx.data.TapAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,32 +35,59 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-class OverlayService : Service(), OverlayButtonView.Listener {
+class OverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
     private lateinit var store: RingxStore
-    private var view: OverlayButtonView? = null
-    private var params: WindowManager.LayoutParams? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private var mainView: OverlayButtonView? = null
+    private var mainParams: WindowManager.LayoutParams? = null
+    private var lockView: OverlayButtonView? = null
+    private var lockParams: WindowManager.LayoutParams? = null
+
     private var button = ButtonConfig()
     private var settings = SettingsData()
     private var screenWidth = 0
+    private var screenHeight = 0
+
+    private var mainStartX = 0
+    private var mainStartY = 0
+    private var mainDownRawX = 0f
+    private var mainDownRawY = 0f
+
+    private var lockStartX = 0
+    private var lockStartY = 0
+    private var lockDownRawX = 0f
+    private var lockDownRawY = 0f
 
     override fun onCreate() {
         super.onCreate()
         store = RingxStore.get(this)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        screenWidth = resources.displayMetrics.widthPixels
+        val metrics = resources.displayMetrics
+        screenWidth = metrics.widthPixels
+        screenHeight = metrics.heightPixels
         createChannel()
         startForegroundSafely()
 
-        scope.launch { store.button.collect { config -> button = config; view?.applyButton(config) } }
-        scope.launch { store.ring.collect { ring -> view?.applyRing(ring) } }
-        scope.launch { store.settings.collect { s -> settings = s; view?.applySettings(s) } }
         scope.launch {
-            val saved = store.position.first()
-            attachOverlay(saved)
+            store.button.collect { config ->
+                button = config
+                mainView?.applyButton(config)
+                lockView?.applyButton(lockButtonConfig(config))
+            }
         }
+        scope.launch { store.ring.collect { ring -> mainView?.applyRing(ring) } }
+        scope.launch {
+            store.settings.collect { config ->
+                settings = config
+                mainView?.applySettings(config)
+                lockView?.applySettings(config)
+                syncLockButton()
+            }
+        }
+        scope.launch { attachMainButton(store.position.first()) }
         running.value = true
     }
 
@@ -66,27 +98,233 @@ class OverlayService : Service(), OverlayButtonView.Listener {
                 return START_NOT_STICKY
             }
             ACTION_RESET_POSITION -> {
-                scope.launch {
-                    val p = params ?: return@launch
-                    p.x = 0
-                    p.y = (resources.displayMetrics.heightPixels * 0.42f).toInt()
-                    params = p
-                    view?.let { windowManager.updateViewLayout(it, p) }
-                    store.savePosition(OverlayPos(p.x, p.y))
+                val main = mainParams
+                val mainViewRef = mainView
+                if (main != null && mainViewRef != null) {
+                    main.x = 0
+                    main.y = (screenHeight * 0.42f).toInt()
+                    runCatching { windowManager.updateViewLayout(mainViewRef, main) }
+                    scope.launch { store.savePosition(OverlayPos(main.x, main.y)) }
+                }
+                val lock = lockParams
+                val lockViewRef = lockView
+                if (lock != null && lockViewRef != null) {
+                    lock.x = 0
+                    lock.y = (screenHeight * 0.62f).toInt()
+                    runCatching { windowManager.updateViewLayout(lockViewRef, lock) }
+                    scope.launch { store.saveLockPosition(OverlayPos(lock.x, lock.y)) }
                 }
             }
         }
         return START_STICKY
     }
 
+    // ---------------------------------------------------------------- windows
+
+    /**
+     * One small window per button. WRAP_CONTENT in both directions, not focusable and not
+     * touch modal, so a touch that is not on the button itself goes to whatever is underneath.
+     */
+    private fun overlayParams(x: Int, y: Int): WindowManager.LayoutParams {
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        )
+        params.gravity = Gravity.TOP or Gravity.START
+        params.x = x
+        params.y = y
+        return params
+    }
+
+    private fun attachMainButton(saved: OverlayPos) {
+        if (mainView != null) return
+        val view = OverlayButtonView(this)
+        view.listener = mainTouchListener
+        view.applyButton(button)
+        view.applySettings(settings)
+        val params = overlayParams(
+            if (saved.x >= 0) saved.x else 0,
+            if (saved.y >= 0) saved.y else (screenHeight * 0.42f).toInt()
+        )
+        val added = runCatching { windowManager.addView(view, params) }
+        if (added.isSuccess) {
+            mainView = view
+            mainParams = params
+        } else {
+            stopSelf()
+        }
+    }
+
+    private fun syncLockButton() {
+        if (settings.showLockButton && lockView == null) {
+            scope.launch { attachLockButton(store.lockPosition.first()) }
+        } else if (!settings.showLockButton && lockView != null) {
+            val view = lockView
+            if (view != null) runCatching { windowManager.removeView(view) }
+            lockView = null
+            lockParams = null
+        }
+    }
+
+    private fun attachLockButton(saved: OverlayPos) {
+        if (lockView != null) return
+        val view = OverlayButtonView(this)
+        view.listener = lockTouchListener
+        view.applyButton(lockButtonConfig(button))
+        view.applyRing(RingConfig(layers = emptyList()))
+        view.applySettings(settings)
+        val params = overlayParams(
+            if (saved.x >= 0) saved.x else 0,
+            if (saved.y >= 0) saved.y else (screenHeight * 0.62f).toInt()
+        )
+        val added = runCatching { windowManager.addView(view, params) }
+        if (added.isSuccess) {
+            lockView = view
+            lockParams = params
+        }
+    }
+
+    private fun lockButtonConfig(base: ButtonConfig): ButtonConfig = ButtonConfig(
+        sizeDp = 44,
+        shape = ButtonShape.CIRCLE,
+        opacity = 0.96f,
+        borderWidthDp = 2,
+        borderColor = if (base.locked) Palette.AMBER else Palette.GREEN,
+        glowDp = 8,
+        shadowDp = 4,
+        icon = if (base.locked) "lock" else "unlock",
+        iconColor = if (base.locked) Palette.AMBER else Palette.GREEN,
+        bgColor = 0xFF101A2C.toInt(),
+        snapToEdge = false,
+        locked = false
+    )
+
+    // ---------------------------------------------------------------- gestures
+
+    private val mainTouchListener = object : OverlayTouchListener {
+        override fun onTap() {
+            when (settings.tapAction) {
+                TapAction.OPEN_APP -> openApp()
+                TapAction.TOGGLE_LOCK -> toggleLock()
+                TapAction.NOTHING -> Unit
+            }
+        }
+
+        override fun onDoubleTap() = toggleLock()
+
+        override fun onLongPress() {
+            scope.launch {
+                val current = store.settingsNow()
+                store.saveSettings(current.copy(ringOnButton = !current.ringOnButton))
+            }
+        }
+
+        override fun onDragStart(rawX: Float, rawY: Float) {
+            val params = mainParams ?: return
+            mainStartX = params.x
+            mainStartY = params.y
+            mainDownRawX = rawX
+            mainDownRawY = rawY
+        }
+
+        override fun onDrag(rawX: Float, rawY: Float) {
+            val params = mainParams ?: return
+            val view = mainView ?: return
+            params.x = mainStartX + (rawX - mainDownRawX).toInt()
+            params.y = mainStartY + (rawY - mainDownRawY).toInt()
+            runCatching { windowManager.updateViewLayout(view, params) }
+        }
+
+        override fun onDragEnd() {
+            finishDrag(mainView, mainParams, button.sizeDp, settings.snapToEdge) { pos ->
+                store.savePosition(pos)
+            }
+        }
+    }
+
+    private val lockTouchListener = object : OverlayTouchListener {
+        override fun onTap() = toggleLock()
+        override fun onDoubleTap() = toggleLock()
+        override fun onLongPress() = Unit
+
+        override fun onDragStart(rawX: Float, rawY: Float) {
+            val params = lockParams ?: return
+            lockStartX = params.x
+            lockStartY = params.y
+            lockDownRawX = rawX
+            lockDownRawY = rawY
+        }
+
+        override fun onDrag(rawX: Float, rawY: Float) {
+            val params = lockParams ?: return
+            val view = lockView ?: return
+            params.x = lockStartX + (rawX - lockDownRawX).toInt()
+            params.y = lockStartY + (rawY - lockDownRawY).toInt()
+            runCatching { windowManager.updateViewLayout(view, params) }
+        }
+
+        override fun onDragEnd() {
+            finishDrag(lockView, lockParams, lockButtonConfig(button).sizeDp, false) { pos ->
+                store.saveLockPosition(pos)
+            }
+        }
+    }
+
+    private fun finishDrag(
+        view: View?,
+        params: WindowManager.LayoutParams?,
+        buttonSizeDp: Int,
+        allowSnap: Boolean,
+        save: suspend (OverlayPos) -> Unit
+    ) {
+        if (view == null || params == null) return
+        val density = resources.displayMetrics.density
+        val buttonPx = buttonSizeDp * density
+        val pad = ((view.width - buttonPx) / 2f).toInt().coerceAtLeast(0)
+        if (allowSnap && settings.snapToEdge) {
+            val centerX = params.x + view.width / 2
+            params.x = if (centerX < screenWidth / 2) -pad else (screenWidth - buttonPx - pad)
+        }
+        val minX = -pad
+        val maxX = (screenWidth - buttonPx - pad).coerceAtLeast(minX)
+        val minY = -pad
+        val maxY = (screenHeight - buttonPx - pad).coerceAtLeast(minY)
+        params.x = params.x.coerceIn(minX, maxX)
+        params.y = params.y.coerceIn(minY, maxY)
+        runCatching { windowManager.updateViewLayout(view, params) }
+        val finalX = params.x
+        val finalY = params.y
+        scope.launch { save(OverlayPos(finalX, finalY)) }
+    }
+
+    private fun toggleLock() {
+        scope.launch {
+            val current = store.buttonNow()
+            store.saveButton(current.copy(locked = !current.locked))
+        }
+    }
+
+    private fun openApp() {
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        )
+    }
+
+    // ---------------------------------------------------------------- notification
+
     private fun startForegroundSafely() {
-        val notification = buildNotification()
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         } else {
             0
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
     }
 
     private fun createChannel() {
@@ -124,83 +362,13 @@ class OverlayService : Service(), OverlayButtonView.Listener {
             .build()
     }
 
-    private fun attachOverlay(saved: OverlayPos) {
-        if (view != null) return
-        val overlay = OverlayButtonView(this)
-        overlay.listener = this
-        overlay.applyButton(button)
-        overlay.applySettings(settings)
-        val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
-            PixelFormat.TRANSLUCENT
-        )
-        lp.gravity = Gravity.TOP or Gravity.START
-        lp.x = if (saved.x >= 0) saved.x else 0
-        lp.y = if (saved.y >= 0) saved.y else (resources.displayMetrics.heightPixels * 0.42f).toInt()
-        params = lp
-        try {
-            windowManager.addView(overlay, lp)
-            view = overlay
-        } catch (t: Throwable) {
-            stopSelf()
-        }
-    }
-
-    override fun onTap() {
-        val open = Intent(this, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        startActivity(open)
-    }
-
-    override fun onDoubleTap() {
-        scope.launch {
-            val current = store.buttonNow()
-            store.saveButton(current.copy(locked = !current.locked))
-        }
-    }
-
-    override fun onLongPress() {
-        scope.launch {
-            val current = store.settingsNow()
-            store.saveSettings(current.copy(ringOnButton = !current.ringOnButton))
-        }
-    }
-
-    override fun onDragBy(dx: Int, dy: Int) {
-        val p = params ?: return
-        val overlay = view ?: return
-        p.x += dx
-        p.y += dy
-        windowManager.updateViewLayout(overlay, p)
-        params = p
-    }
-
-    override fun onDragEnd() {
-        val p = params ?: return
-        val overlay = view ?: return
-        val width = overlay.width
-        if (settings.snapToEdge || button.snapToEdge) {
-            val half = screenWidth / 2
-            p.x = if (p.x + width / 2 < half) 0 else (screenWidth - width).coerceAtLeast(0)
-        }
-        p.x = p.x.coerceIn(-width / 3, (screenWidth - width * 2 / 3).coerceAtLeast(0))
-        val maxY = resources.displayMetrics.heightPixels - overlay.height / 2
-        p.y = p.y.coerceIn(-overlay.height / 3, maxY)
-        windowManager.updateViewLayout(overlay, p)
-        params = p
-        scope.launch { store.savePosition(OverlayPos(p.x, p.y)) }
-    }
-
     override fun onDestroy() {
         running.value = false
         scope.cancel()
-        view?.let { runCatching { windowManager.removeView(it) } }
-        view = null
+        mainView?.let { runCatching { windowManager.removeView(it) } }
+        lockView?.let { runCatching { windowManager.removeView(it) } }
+        mainView = null
+        lockView = null
         super.onDestroy()
     }
 
@@ -215,8 +383,7 @@ class OverlayService : Service(), OverlayButtonView.Listener {
         val running = MutableStateFlow(false)
 
         fun start(context: Context) {
-            val intent = Intent(context, OverlayService::class.java)
-            ContextCompat.startForegroundService(context, intent)
+            ContextCompat.startForegroundService(context, Intent(context, OverlayService::class.java))
         }
 
         fun stop(context: Context) {

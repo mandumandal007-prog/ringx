@@ -344,6 +344,21 @@ object RingxRenderer {
                 path.addCircle(r.centerX(), r.centerY(), w * 0.14f, Path.Direction.CW)
                 return path to true
             }
+            "lock" -> {
+                path.addRoundRect(RectF(px(0.22f), py(0.46f), px(0.78f), py(0.94f)), w * 0.10f, w * 0.10f, Path.Direction.CW)
+                path.moveTo(px(0.34f), py(0.46f))
+                path.lineTo(px(0.34f), py(0.30f))
+                path.quadTo(px(0.50f), py(0.04f), px(0.66f), py(0.30f))
+                path.lineTo(px(0.66f), py(0.46f))
+                return path to true
+            }
+            "unlock" -> {
+                path.addRoundRect(RectF(px(0.22f), py(0.46f), px(0.78f), py(0.94f)), w * 0.10f, w * 0.10f, Path.Direction.CW)
+                path.moveTo(px(0.34f), py(0.46f))
+                path.lineTo(px(0.34f), py(0.30f))
+                path.quadTo(px(0.50f), py(0.04f), px(0.74f), py(0.30f))
+                return path to true
+            }
             "arrow" -> {
                 path.moveTo(px(0.50f), py(0.04f))
                 path.lineTo(px(0.92f), py(0.52f))

@@ -29,6 +29,9 @@ val ICON_NAMES = listOf("ring", "dot", "star", "bolt", "heart", "play", "mic", "
 enum class ButtonShape { CIRCLE, SQUARE, ROUNDED, CUSTOM }
 
 @Serializable
+enum class TapAction { NOTHING, OPEN_APP, TOGGLE_LOCK }
+
+@Serializable
 enum class RingStyle { SOLID, DASHED, DOTTED, NEON, GRADIENT, PULSE }
 
 @Serializable
@@ -98,7 +101,9 @@ data class SettingsData(
     val longPressLocks: Boolean = true,
     val showGuides: Boolean = true,
     val overlayOpacityLimit: Float = 1f,
-    val ringSpeedScale: Float = 1f
+    val ringSpeedScale: Float = 1f,
+    val tapAction: TapAction = TapAction.NOTHING,
+    val showLockButton: Boolean = true
 )
 
 @Serializable

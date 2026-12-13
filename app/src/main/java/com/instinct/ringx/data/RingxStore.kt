@@ -39,6 +39,10 @@ class RingxStore private constructor(context: Context) {
         decode(prefs[KEY_POS]) ?: OverlayPos()
     }
 
+    val lockPosition: Flow<OverlayPos> = dataStore.data.map { prefs ->
+        decode(prefs[KEY_LOCK_POS]) ?: OverlayPos()
+    }
+
     suspend fun buttonNow(): ButtonConfig = button.first()
     suspend fun ringNow(): RingConfig = ring.first()
     suspend fun settingsNow(): SettingsData = settings.first()
@@ -58,6 +62,10 @@ class RingxStore private constructor(context: Context) {
 
     suspend fun savePosition(pos: OverlayPos) {
         dataStore.edit { it[KEY_POS] = json.encodeToString(OverlayPos.serializer(), pos) }
+    }
+
+    suspend fun saveLockPosition(pos: OverlayPos) {
+        dataStore.edit { it[KEY_LOCK_POS] = json.encodeToString(OverlayPos.serializer(), pos) }
     }
 
     suspend fun savePresets(list: List<Preset>) {
@@ -101,6 +109,7 @@ class RingxStore private constructor(context: Context) {
         private val KEY_PRESETS = stringPreferencesKey("presets")
         private val KEY_SETTINGS = stringPreferencesKey("settings")
         private val KEY_POS = stringPreferencesKey("overlay_pos")
+        private val KEY_LOCK_POS = stringPreferencesKey("overlay_lock_pos")
 
         @Volatile
         private var instance: RingxStore? = null
