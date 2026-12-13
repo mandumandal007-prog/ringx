@@ -40,6 +40,10 @@ class OverlayButtonView(context: Context) : View(context) {
     private var settings = SettingsData()
     private var customIcon: android.graphics.Bitmap? = null
 
+    /** While true the view is being dragged: the button and its rings are one window, so we
+     *  stop the extra animation frames and let the window move as a single unit. */
+    var dragging: Boolean = false
+
     private var downRawX = 0f
     private var downRawY = 0f
     private var moved = false
@@ -97,7 +101,7 @@ class OverlayButtonView(context: Context) : View(context) {
             customIcon = customIcon,
             drawButtonBody = !button.hidden
         )
-        val animated = settings.animationsEnabled && settings.ringOnButton &&
+        val animated = settings.animationsEnabled && settings.ringOnButton && !dragging &&
             ring.layers.any { it.enabled && (it.rotationSpeed != 0f || it.pulse) }
         if (animated) postInvalidateOnAnimation()
     }

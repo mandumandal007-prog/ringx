@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -58,10 +59,11 @@ class OverlayService : Service() {
     private var mainDownRawX = 0f
     private var mainDownRawY = 0f
 
-    private var lockStartX = 0
-    private var lockStartY = 0
-    private var lockDownRawX = 0f
-    private var lockDownRawY = 0f
+    private var pendingRawX = 0f
+    private var pendingRawY = 0f
+    private var hasPendingDrag = false
+
+    private val dragFrameCallback = Choreographer.FrameCallback { applyPendingDrag() }
 
     override fun onCreate() {
         super.onCreate()
@@ -272,18 +274,26 @@ class OverlayService : Service() {
             mainStartY = params.y
             mainDownRawX = rawX
             mainDownRawY = rawY
+            pendingRawX = rawX
+            pendingRawY = rawY
+            mainView?.dragging = true
         }
 
         override fun onDrag(rawX: Float, rawY: Float) {
-            val params = mainParams ?: return
-            val view = mainView ?: return
-            val multiplier = dragMultiplier()
-            params.x = mainStartX + ((rawX - mainDownRawX) * multiplier).toInt()
-            params.y = mainStartY + ((rawY - mainDownRawY) * multiplier).toInt()
-            runCatching { windowManager.updateViewLayout(view, params) }
+            // Coalesce all finger moves of one frame into a single window move, so the button
+            // and the rings inside the same window can never be drawn at different positions.
+            pendingRawX = rawX
+            pendingRawY = rawY
+            if (!hasPendingDrag) {
+                hasPendingDrag = true
+                Choreographer.getInstance().postFrameCallback(dragFrameCallback)
+            }
         }
 
         override fun onDragEnd() {
+            Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
+            hasPendingDrag = false
+            mainView?.dragging = false
             finishDrag(mainView, mainParams, button.sizeDp, settings.snapToEdge) { pos ->
                 store.savePosition(pos)
             }
@@ -298,6 +308,17 @@ class OverlayService : Service() {
         override fun onDragStart(rawX: Float, rawY: Float) = Unit
         override fun onDrag(rawX: Float, rawY: Float) = Unit
         override fun onDragEnd() = Unit
+    }
+
+    /** Applies the newest finger position once per display frame. */
+    private fun applyPendingDrag() {
+        hasPendingDrag = false
+        val params = mainParams ?: return
+        val view = mainView ?: return
+        val multiplier = dragMultiplier()
+        params.x = mainStartX + ((pendingRawX - mainDownRawX) * multiplier).toInt()
+        params.y = mainStartY + ((pendingRawY - mainDownRawY) * multiplier).toInt()
+        runCatching { windowManager.updateViewLayout(view, params) }
     }
 
     private fun finishDrag(
