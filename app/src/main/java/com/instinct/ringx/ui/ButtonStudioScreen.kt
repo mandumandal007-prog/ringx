@@ -45,6 +45,7 @@ fun ButtonStudioScreen(
     settings: SettingsData,
     onChange: (ButtonConfig) -> Unit,
     onSavePreset: (String) -> Unit,
+    onOpenDrawing: () -> Unit,
     onBack: () -> Unit
 ) {
     var askName by remember { mutableStateOf(false) }
@@ -132,6 +133,19 @@ fun ButtonStudioScreen(
 
         SectionLabel("Icon")
         IconGrid(selected = button.icon, onSelect = { onChange(button.copy(icon = it)) })
+        Spacer(Modifier.height(8.dp))
+        ActionButton(
+            text = if (button.customIconPath != null) "USE MY DRAWING AS ICON" else "DRAW MY OWN ICON",
+            modifier = Modifier.fillMaxWidth(),
+            filled = false,
+            onClick = {
+                if (button.customIconPath != null) {
+                    onChange(button.copy(icon = "custom"))
+                } else {
+                    onOpenDrawing()
+                }
+            }
+        )
 
         SectionLabel("Colours")
         ColorRow("Background", button.bgColor) { onChange(button.copy(bgColor = it)) }

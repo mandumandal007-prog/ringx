@@ -43,6 +43,7 @@ import com.instinct.ringx.data.ButtonConfig
 import com.instinct.ringx.data.Palette
 import com.instinct.ringx.data.RingConfig
 import com.instinct.ringx.data.SettingsData
+import com.instinct.ringx.render.IconStore
 import com.instinct.ringx.render.RingxRenderer
 
 @Composable
@@ -204,6 +205,7 @@ fun PreviewStage(
     height: Int = 240
 ) {
     val density = LocalDensity.current.density
+    val customIcon = remember(button.customIconPath) { IconStore.load(button.customIconPath) }
     var frame by remember { mutableStateOf(0L) }
     LaunchedEffect(settings.animationsEnabled, settings.ringOnButton) {
         if (!settings.animationsEnabled) return@LaunchedEffect
@@ -235,7 +237,8 @@ fun PreviewStage(
                     ring = ring,
                     settings = settings,
                     timeMs = frame,
-                    density = density
+                    density = density,
+                    customIcon = customIcon
                 )
             }
         }

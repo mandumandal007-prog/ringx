@@ -1,5 +1,6 @@
 package com.instinct.ringx.render
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -49,7 +50,8 @@ object RingxRenderer {
         ring: RingConfig,
         settings: SettingsData,
         timeMs: Long,
-        density: Float
+        density: Float,
+        customIcon: Bitmap? = null
     ) {
         val seconds = timeMs / 1000f
         val radius = buttonSizePx / 2f
@@ -58,7 +60,7 @@ object RingxRenderer {
                 if (layer.enabled) drawRingLayer(canvas, cx, cy, radius, layer, ring.speedScale * settings.ringSpeedScale, seconds, density, settings.animationsEnabled)
             }
         }
-        drawButton(canvas, cx, cy, buttonSizePx, button, density)
+        drawButton(canvas, cx, cy, buttonSizePx, button, density, customIcon)
     }
 
     private fun drawRingLayer(
@@ -153,7 +155,8 @@ object RingxRenderer {
         cy: Float,
         sizePx: Float,
         button: ButtonConfig,
-        density: Float
+        density: Float,
+        customIcon: Bitmap?
     ) {
         val half = sizePx / 2f
         val alpha = (button.opacity.coerceIn(0.1f, 1f) * 255f).toInt()
@@ -203,6 +206,16 @@ object RingxRenderer {
 
         // icon, clipped to the button shape
         val iconRect = RectF(cx - half * 0.46f, cy - half * 0.46f, cx + half * 0.46f, cy + half * 0.46f)
+        if (button.icon == "custom" && customIcon != null) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            paint.alpha = alpha
+            canvas.save()
+            canvas.rotate(button.rotationDeg.toFloat(), cx, cy)
+            canvas.clipPath(path)
+            canvas.drawBitmap(customIcon, null, iconRect, paint)
+            canvas.restore()
+            return
+        }
         val (iconPath, stroke) = iconPath(button.icon, iconRect)
         val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         iconPaint.color = button.iconColor

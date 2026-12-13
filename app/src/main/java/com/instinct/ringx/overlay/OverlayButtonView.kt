@@ -12,6 +12,7 @@ import android.view.ViewConfiguration
 import com.instinct.ringx.data.ButtonConfig
 import com.instinct.ringx.data.RingConfig
 import com.instinct.ringx.data.SettingsData
+import com.instinct.ringx.render.IconStore
 import com.instinct.ringx.render.RingxRenderer
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -34,6 +35,7 @@ class OverlayButtonView(context: Context) : View(context) {
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     private var button = ButtonConfig()
+    private var customIcon: android.graphics.Bitmap? = null
     private var ring = RingConfig()
     private var settings = SettingsData()
 
@@ -54,6 +56,7 @@ class OverlayButtonView(context: Context) : View(context) {
 
     fun applyButton(config: ButtonConfig) {
         button = config
+        customIcon = IconStore.load(config.customIconPath)
         requestLayout()
         invalidate()
     }
@@ -90,7 +93,8 @@ class OverlayButtonView(context: Context) : View(context) {
             ring = ring,
             settings = settings,
             timeMs = time,
-            density = density
+            density = density,
+            customIcon = customIcon
         )
         val animated = settings.animationsEnabled && settings.ringOnButton &&
             ring.layers.any { it.enabled && (it.rotationSpeed != 0f || it.pulse) }

@@ -23,7 +23,7 @@ object Palette {
     )
 }
 
-val ICON_NAMES = listOf("ring", "dot", "star", "bolt", "heart", "play", "mic", "gear", "plus", "eye", "arrow")
+val ICON_NAMES = listOf("ring", "dot", "star", "bolt", "heart", "play", "mic", "gear", "plus", "eye", "arrow", "custom")
 
 @Serializable
 enum class ButtonShape { CIRCLE, SQUARE, ROUNDED, CUSTOM }
@@ -47,7 +47,8 @@ data class ButtonConfig(
     val iconColor: Int = 0xFF00D9FF.toInt(),
     val bgColor: Int = 0xFF121827.toInt(),
     val snapToEdge: Boolean = true,
-    val locked: Boolean = false
+    val locked: Boolean = false,
+    val customIconPath: String? = null
 )
 
 @Serializable

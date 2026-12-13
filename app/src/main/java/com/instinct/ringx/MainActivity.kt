@@ -35,7 +35,9 @@ import com.instinct.ringx.data.RingxStore
 import com.instinct.ringx.data.SettingsData
 import com.instinct.ringx.overlay.OverlayController
 import com.instinct.ringx.overlay.OverlayService
+import com.instinct.ringx.ui.AnimationStudioScreen
 import com.instinct.ringx.ui.ButtonStudioScreen
+import com.instinct.ringx.ui.DrawingStudioScreen
 import com.instinct.ringx.ui.HomeScreen
 import com.instinct.ringx.ui.PresetsScreen
 import com.instinct.ringx.ui.RingDesignerScreen
@@ -44,7 +46,7 @@ import com.instinct.ringx.ui.theme.RingxTheme
 import java.util.UUID
 import kotlinx.coroutines.launch
 
-private enum class Screen { HOME, BUTTON, RING, PRESETS, SETTINGS }
+private enum class Screen { HOME, BUTTON, RING, PRESETS, SETTINGS, DRAW, ANIM }
 
 class MainActivity : ComponentActivity() {
 
@@ -137,6 +139,8 @@ private fun RingxRoot(version: String, requestNotifications: () -> Unit) {
                 onOpenRingDesigner = { screen = Screen.RING },
                 onOpenPresets = { screen = Screen.PRESETS },
                 onOpenSettings = { screen = Screen.SETTINGS },
+                onOpenDrawing = { screen = Screen.DRAW },
+                onOpenAnimation = { screen = Screen.ANIM },
                 onToggleOverlay = {
                     if (overlayRunning) {
                         OverlayController.stop(context)
@@ -153,6 +157,7 @@ private fun RingxRoot(version: String, requestNotifications: () -> Unit) {
                 settings = settings,
                 onChange = { updated -> scope.launch { store.saveButton(updated) } },
                 onSavePreset = { name -> savePreset(name) },
+                onOpenDrawing = { screen = Screen.DRAW },
                 onBack = { screen = Screen.HOME }
             )
             Screen.RING -> RingDesignerScreen(
@@ -184,6 +189,23 @@ private fun RingxRoot(version: String, requestNotifications: () -> Unit) {
                 onResetPosition = { OverlayService.resetPosition(context) },
                 onOpenOverlaySettings = { OverlayController.openPermissionSettings(context) },
                 onStopOverlay = { OverlayController.stop(context) },
+                onBack = { screen = Screen.HOME }
+            )
+            Screen.DRAW -> DrawingStudioScreen(
+                settings = settings,
+                onUseAsIcon = { path ->
+                    scope.launch {
+                        store.saveButton(button.copy(icon = "custom", customIconPath = path))
+                    }
+                },
+                onBack = { screen = Screen.HOME }
+            )
+            Screen.ANIM -> AnimationStudioScreen(
+                button = button,
+                ring = ring,
+                settings = settings,
+                onChange = { updated -> scope.launch { store.saveRing(updated) } },
+                onSettingsChange = { updated -> scope.launch { store.saveSettings(updated) } },
                 onBack = { screen = Screen.HOME }
             )
         }

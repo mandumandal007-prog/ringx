@@ -59,6 +59,8 @@ fun HomeScreen(
     onOpenRingDesigner: () -> Unit,
     onOpenPresets: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenDrawing: () -> Unit,
+    onOpenAnimation: () -> Unit,
     onToggleOverlay: () -> Unit,
     onRequestPermission: () -> Unit
 ) {
@@ -197,23 +199,22 @@ fun HomeScreen(
             onClick = onOpenSettings
         )
 
-        SectionLabel("Coming next")
+        SectionLabel("Stage 2")
         FeatureCard(
             icon = Icons.Rounded.Edit,
             title = "Drawing Studio",
-            subtitle = "Stage 2 - not built yet",
-            enabled = false,
-            onClick = {}
+            subtitle = "Draw your own button icon",
+            onClick = onOpenDrawing
         )
         Spacer(Modifier.height(10.dp))
         FeatureCard(
             icon = Icons.Rounded.Animation,
             title = "Animation Studio",
-            subtitle = "Stage 2 - not built yet",
-            enabled = false,
-            onClick = {}
+            subtitle = "Spin, pulse, direction and speed",
+            onClick = onOpenAnimation
         )
-        Spacer(Modifier.height(10.dp))
+
+        SectionLabel("Coming next")
         FeatureCard(
             icon = Icons.Rounded.FileDownload,
             title = "Import / Export",
